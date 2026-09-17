@@ -4,6 +4,7 @@
 #             mmilab-tailscale  (funnel, permanent URL)
 
 line() { echo "──────────────────────────────────────────────"; }
+# The Tailscale image puts its socket at /tmp; the CLI fails without --socket (see docker-compose healthcheck)
 running() { [ "$(docker inspect -f '{{.State.Running}}' "$1" 2>/dev/null)" = "true" ]; }
 
 line
@@ -29,7 +30,7 @@ fi
 echo ""
 echo "  Permanent URL (Tailscale):"
 if running mmilab-tailscale; then
-  TS_URL=$(docker exec mmilab-tailscale tailscale funnel status 2>/dev/null | grep -oE 'https://[a-z0-9.-]+' | head -1)
+  TS_URL=$(docker exec mmilab-tailscale tailscale --socket=/tmp/tailscaled.sock funnel status 2>/dev/null | grep -oE 'https://[a-z0-9.-]+' | head -1)
   if [ -n "$TS_URL" ]; then
     echo "    $TS_URL"
     echo "    Login: $TS_URL/login.html"
