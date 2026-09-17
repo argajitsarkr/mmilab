@@ -191,7 +191,8 @@ stopping anything, so a broken config aborts the deploy instead of taking the si
 - Domain **`argajitsrkar.in`** is on Cloudflare (nameservers `ignat` / `simone`).
   The apex and `www` serve a **GitHub Pages** site (`argajitsarkr.github.io`) - DNS only, do not proxy
   or change them. `api.argajitsrkar.in` points at a separate, pre-existing tunnel - do not reuse it.
-- The lab site is served on a subdomain (planned: `lab.argajitsrkar.in`). The hostname -> 
+- The lab site is served at **`https://mmilab.argajitsrkar.in`** by the Cloudflare tunnel named `mmilab`
+  (ID `10470442-49b2-48fa-a4d1-960550791825`). The hostname ->
   `http://nginx:80` mapping lives in **Cloudflare Zero Trust -> Networks -> Tunnels**, not in this repo;
   the container only needs `TUNNEL_TOKEN`.
 - No inbound ports or public IP are needed - cloudflared connects outward.
@@ -218,7 +219,7 @@ nginx forwards Cloudflare's `X-Forwarded-Proto` (via a `map`), so API-built link
 | Ms. Sanchari Pal | thesanchari@gmail.com | Scholar |
 
 ## Pending / Future Work
-- **Domain**: using a subdomain of `argajitsrkar.in` via the named tunnel (see Deployment)
+- **Domain**: `mmilab.argajitsrkar.in` via the named tunnel (see Deployment)
 - **SSL**: handled by Cloudflare. `docker-compose.ssl.yml` / `nginx/ssl.conf` (Let's Encrypt) are unused - they need a public IP the server does not have
 - **Google indexing**: `robots.txt`, `sitemap.xml`, SEO meta tags already added - need to submit to Google Search Console after domain
 - **Document indexing**: .docx extraction works via mammoth; legacy .doc has limited support; scanned/image PDFs won't extract text (would need OCR)

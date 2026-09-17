@@ -35,7 +35,7 @@ services:
       retries: 3
 
   # ── Cloudflare named tunnel: the permanent public URL ──
-  # The public hostname (e.g. lab.argajitsrkar.in -> http://nginx:80) is configured in the
+  # The public hostname (e.g. mmilab.argajitsrkar.in -> http://nginx:80) is configured in the
   # Cloudflare Zero Trust dashboard, not here. The token is read from the environment so it
   # never appears in `docker ps` or process listings.
   # deploy.sh enables this profile when TUNNEL_TOKEN is set in .env.
