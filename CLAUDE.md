@@ -55,7 +55,7 @@ api/Dockerfile          - Node 20 Alpine + build tools for native modules
 nginx/default.conf      - Static files + API proxy config
 .env                    - HOST_PORT, JWT_SECRET, TUNNEL_TOKEN (not in git)
 deploy.sh               - One-command server update: git pull + docker compose up
-get-url.sh              - Prints current Cloudflare tunnel URL
+get-url.sh              - Prints both public URLs, flags down tunnels and an unhealthy API
 ```
 
 ### Database Schema (SQLite)
@@ -183,7 +183,7 @@ user-supplied.
 ### Cloudflare Tunnel
 - Currently using **quick tunnel** (free, random URL, changes on restart)
 - URL pattern: `https://random-words.trycloudflare.com`
-- Check URL: `docker logs mmilab-tunnel 2>&1 | grep trycloudflare.com`
+- Check URLs: `bash get-url.sh` (the old `mmilab-tunnel` container name no longer exists)
 - Will switch to named tunnel + custom domain once tripurauniv.ac.in subdomain or Hostinger domain is purchased
 
 ## Registered Users
