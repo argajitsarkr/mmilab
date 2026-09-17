@@ -12,10 +12,16 @@ echo "  MMI Lab - Deploying latest version..."
 echo "═══════════════════════════════════════════"
 echo ""
 
-# 1. Pull latest code from GitHub
-echo "▶ Pulling latest code from Git..."
-git pull origin main
-echo ""
+# 1. Pull latest code from GitHub, then restart this script from the freshly pulled copy.
+#    Bash has already read the old version into memory, so without the re-exec a pull that
+#    changes deploy.sh would still run the previous deploy steps.
+cd "$(dirname "$0")"
+if [ -z "$MMILAB_DEPLOY_PULLED" ]; then
+  echo "▶ Pulling latest code from Git..."
+  git pull origin main
+  echo ""
+  MMILAB_DEPLOY_PULLED=1 exec bash "$0" "$@"
+fi
 
 # 2. Validate the nginx config BEFORE stopping anything - a typo here would otherwise take
 #    the whole site down. The API host only exists on the compose network, so map it locally.
