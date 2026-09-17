@@ -17,16 +17,20 @@ Website and internal management dashboard for the **Molecular Microbiology & Imm
 - **Database**: SQLite via `better-sqlite3` (persistent Docker volume `mmilab-db`)
 - **File Storage**: Uploaded docs in `/app/uploads` (persistent Docker volume `mmilab-uploads`)
 - **Reverse Proxy**: Nginx (serves static files, proxies `/api/*` to Node)
-- **Deployment**: Docker Compose (4 containers: nginx, api, cloudflare tunnel, tailscale funnel)
+- **Deployment**: Docker Compose (nginx, api, and one Cloudflare tunnel)
 
 ### Docker Services
 ```
-mmilab-nginx      - nginx:alpine - serves static site + reverse proxy
-mmilab-api        - node:20-alpine - Express API + SQLite
-mmilab-cloudflare - cloudflared - free quick tunnel, URL changes on restart
-mmilab-tailscale  - tailscale funnel - permanent URL (https://mmilab-server.taile8367f.ts.net)
+mmilab-nginx            - nginx:alpine - serves static site + reverse proxy
+mmilab-api              - node:20-alpine - Express API + SQLite
+mmilab-cloudflare       - cloudflared named tunnel (profile "named") - permanent public URL
+mmilab-cloudflare-quick - cloudflared quick tunnel (profile "quick") - fallback only, random URL
 ```
-Volumes: `mmilab-db` (SQLite), `mmilab-uploads` (documents + gallery), `tailscale-state`.
+Only one tunnel runs at a time: `deploy.sh` enables `named` when `TUNNEL_TOKEN` is set in `.env`,
+otherwise `quick`. Plain `docker compose up` starts **no** tunnel, because both are behind profiles.
+Volumes: `mmilab-db` (SQLite), `mmilab-uploads` (documents + gallery).
+Tailscale Funnel was removed in favour of the named tunnel (it crash-looped for weeks once its
+login expired). A leftover `mmilab_tailscale-state` volume on the server is unused and safe to delete.
 
 ### Key Files
 ```
@@ -52,8 +56,8 @@ api/routes/gallery.js     - Gallery image upload/list/delete
 
 docker-compose.yml      - Production orchestration
 api/Dockerfile          - Node 20 Alpine + build tools for native modules
-nginx/default.conf      - Static files + API proxy config
-.env                    - HOST_PORT, JWT_SECRET, TUNNEL_TOKEN (not in git)
+nginx/default.conf      - Static files, API proxy, and deny rules for non-public repo files
+.env                    - Secrets and tunnel token (not in git; template: .env.example)
 deploy.sh               - One-command server update: git pull + docker compose up
 get-url.sh              - Prints both public URLs, flags down tunnels and an unhealthy API
 ```
@@ -172,19 +176,34 @@ user-supplied.
 - PowerEdge R730, Ubuntu, Docker, 24/7 internet
 - Access via AnyDesk only (no direct SSH from outside)
 - Site directory: `~/Desktop/mmilab`
-- `.env` on server has: HOST_PORT=8080, JWT_SECRET=..., TUNNEL_TOKEN=...
+- `.env` on server has: HOST_PORT, JWT_SECRET, USER_PASSWORDS, TUNNEL_TOKEN, PUBLIC_URL (see `.env.example`)
 
 ### Update workflow (laptop to server)
 1. Edit code on laptop (this directory)
 2. `git add` + `git commit` + `git push` (to GitHub: argajitsarkr/mmilab, public)
 3. On server via AnyDesk: `cd ~/Desktop/mmilab && ./deploy.sh`
-4. Check new tunnel URL: `bash get-url.sh`
+4. Check status and URL: `bash get-url.sh`
 
-### Cloudflare Tunnel
-- Currently using **quick tunnel** (free, random URL, changes on restart)
-- URL pattern: `https://random-words.trycloudflare.com`
-- Check URLs: `bash get-url.sh` (the old `mmilab-tunnel` container name no longer exists)
-- Will switch to named tunnel + custom domain once tripurauniv.ac.in subdomain or Hostinger domain is purchased
+`deploy.sh` validates `nginx/default.conf` with `nginx -t` in a throwaway container **before**
+stopping anything, so a broken config aborts the deploy instead of taking the site down.
+
+### Public access: Cloudflare named tunnel
+- Domain **`argajitsrkar.in`** is on Cloudflare (nameservers `ignat` / `simone`).
+  The apex and `www` serve a **GitHub Pages** site (`argajitsarkr.github.io`) - DNS only, do not proxy
+  or change them. `api.argajitsrkar.in` points at a separate, pre-existing tunnel - do not reuse it.
+- The lab site is served on a subdomain (planned: `lab.argajitsrkar.in`). The hostname -> 
+  `http://nginx:80` mapping lives in **Cloudflare Zero Trust -> Networks -> Tunnels**, not in this repo;
+  the container only needs `TUNNEL_TOKEN`.
+- No inbound ports or public IP are needed - cloudflared connects outward.
+- Fallback: without a token, `deploy.sh` starts the quick tunnel (random `trycloudflare.com` URL).
+  Quick tunnels can drop silently while the container still shows `Up`.
+
+### Web root exposure (important)
+`docker-compose.yml` mounts the **entire repo** as the nginx web root. `nginx/default.conf` therefore
+returns 404 for dotfiles/dirs (`.env`, `.git`, `.claude`), `*.md|sh|yml|conf|...`, `Dockerfile`,
+`SOP-DEPLOYMENT.txt`, and `/nginx/`. **When adding a non-public file type to the repo, add it to
+those deny rules.** `/api/` uses `^~` so the deny regexes never intercept API routes.
+nginx forwards Cloudflare's `X-Forwarded-Proto` (via a `map`), so API-built links use https.
 
 ## Registered Users
 | Name | Email | Role |
@@ -199,11 +218,10 @@ user-supplied.
 | Ms. Sanchari Pal | thesanchari@gmail.com | Scholar |
 
 ## Pending / Future Work
-- **Domain**: Planning to buy from Hostinger and/or get subdomain from tripurauniv.ac.in
-- **SSL**: `docker-compose.ssl.yml` and `nginx/ssl.conf` ready for Let's Encrypt once domain is set
+- **Domain**: using a subdomain of `argajitsrkar.in` via the named tunnel (see Deployment)
+- **SSL**: handled by Cloudflare. `docker-compose.ssl.yml` / `nginx/ssl.conf` (Let's Encrypt) are unused - they need a public IP the server does not have
 - **Google indexing**: `robots.txt`, `sitemap.xml`, SEO meta tags already added - need to submit to Google Search Console after domain
 - **Document indexing**: .docx extraction works via mammoth; legacy .doc has limited support; scanned/image PDFs won't extract text (would need OCR)
-- **Quick tunnel URL changes on restart** - will be fixed once named tunnel + domain is configured
 
 ### Consumables backlog (ranked)
 1. **Withdraw by item, not by box** - scholars currently pick the box themselves, which defeats

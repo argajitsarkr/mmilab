@@ -34,45 +34,36 @@ services:
       timeout: 5s
       retries: 3
 
-  # ── Cloudflare Quick Tunnel: Fast public HTTPS (URL changes on restart) ──
-  # Check URL: docker logs mmilab-cloudflare 2>&1 | grep -oP 'https://[a-z0-9-]+\.trycloudflare\.com' | grep -v api | head -1
+  # ── Cloudflare named tunnel: the permanent public URL ──
+  # The public hostname (e.g. lab.argajitsrkar.in -> http://nginx:80) is configured in the
+  # Cloudflare Zero Trust dashboard, not here. The token is read from the environment so it
+  # never appears in `docker ps` or process listings.
+  # deploy.sh enables this profile when TUNNEL_TOKEN is set in .env.
   cloudflare:
     image: cloudflare/cloudflared:latest
     container_name: mmilab-cloudflare
-    command: tunnel --url http://nginx:80
-    depends_on:
-      - nginx
-    restart: unless-stopped
-
-  # ── Tailscale Funnel: Permanent public HTTPS URL (slower, but never changes) ──
-  # URL: https://mmilab-server.taile8367f.ts.net
-  # Check: docker exec mmilab-tailscale tailscale funnel status
-  tailscale:
-    image: tailscale/tailscale:latest
-    container_name: mmilab-tailscale
-    hostname: mmilab-server
+    command: tunnel --no-autoupdate run
     environment:
-      - TS_AUTHKEY=${TS_AUTHKEY}
-      - TS_STATE_DIR=/var/lib/tailscale
-      - TS_SERVE_CONFIG=/config/serve-config.json
-      - TS_USERSPACE=true
-    volumes:
-      - tailscale-state:/var/lib/tailscale
-      - ./tailscale/serve-config.json:/config/serve-config.json:ro
+      - TUNNEL_TOKEN=${TUNNEL_TOKEN}
     depends_on:
       - nginx
     restart: unless-stopped
-    healthcheck:
-      test: ["CMD", "tailscale", "--socket=/tmp/tailscaled.sock", "status", "--json"]
-      interval: 60s
-      timeout: 10s
-      retries: 3
-      start_period: 30s
+    profiles: ["named"]
+
+  # ── Cloudflare quick tunnel: fallback only, random URL that changes on every restart ──
+  # deploy.sh uses this when TUNNEL_TOKEN is missing, so the site is never left unreachable.
+  # URL: docker logs mmilab-cloudflare-quick 2>&1 | grep -oE 'https://[a-z0-9-]+\.trycloudflare\.com' | tail -1
+  cloudflare-quick:
+    image: cloudflare/cloudflared:latest
+    container_name: mmilab-cloudflare-quick
+    command: tunnel --no-autoupdate --url http://nginx:80
+    depends_on:
+      - nginx
+    restart: unless-stopped
+    profiles: ["quick"]
 
 volumes:
   mmilab-db:
     driver: local
   mmilab-uploads:
-    driver: local
-  tailscale-state:
     driver: local
