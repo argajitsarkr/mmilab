@@ -482,3 +482,9 @@ body.role-scholar .pi-only { display: none; }
     .docs-grid { grid-template-columns: 1fr; }
     #docSearch { min-width: 0; }
 }
+
+/* Small secondary button (card actions, inline controls); still a 44px target on touch */
+.dash-btn-sm { padding: 8px 14px; font-size: 0.7rem; }
+@media (max-width: 767px) {
+    .dash-btn-sm { min-height: 44px; }
+}

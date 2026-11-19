@@ -6,6 +6,18 @@
 
   if (!token || !user) { window.location.href = 'login.html'; return; }
 
+  // PI-only actions. The API enforces this too - this only hides controls that would 403.
+  const isPI = user.role === 'pi';
+
+  // Temporary password for PI-initiated resets. The alphabet leaves out characters that are
+  // easily misread aloud or on paper (0/O, 1/l/I), since these get read out to people.
+  function makeTempPassword() {
+    const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnpqrstuvwxyz23456789';
+    const bytes = new Uint32Array(10);
+    crypto.getRandomValues(bytes);
+    return Array.from(bytes, b => chars[b % chars.length]).join('');
+  }
+
   // Set role class on body
   document.body.classList.add(`role-${user.role}`);
   document.getElementById('userName').textContent = user.name;
@@ -1236,14 +1248,17 @@
         ${data.scholars.map(s => `
           <div class="dash-card">
             <div class="dash-card-header">
-              <img class="dash-card-avatar" src="${s.photo_url || 'data:image/svg+xml,<svg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 100 100%22><rect fill=%22%23E0D8CF%22 width=%22100%22 height=%22100%22/><text x=%2250%22 y=%2255%22 font-size=%2240%22 text-anchor=%22middle%22 fill=%22%236B6560%22>${s.name.charAt(0)}</text></svg>'}" alt="${s.name}">
+              <img class="dash-card-avatar" src="${s.photo_url || 'data:image/svg+xml,<svg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 100 100%22><rect fill=%22%23E0D8CF%22 width=%22100%22 height=%22100%22/><text x=%2250%22 y=%2255%22 font-size=%2240%22 text-anchor=%22middle%22 fill=%22%236B6560%22>${escHtml(s.name.charAt(0))}</text></svg>'}" alt="${escHtml(s.name)}">
               <div>
-                <div class="dash-card-title">${s.name}</div>
-                <div class="dash-card-subtitle">${s.email}</div>
+                <div class="dash-card-title">${escHtml(s.name)}</div>
+                <div class="dash-card-subtitle">${escHtml(s.email)}</div>
               </div>
             </div>
-            ${s.research_topic ? `<div style="font-size: 0.85rem; color: var(--color-text-secondary); margin-bottom: 8px;"><strong>Research:</strong> ${s.research_topic}</div>` : ''}
-            ${s.enrollment_date ? `<div style="font-size: 0.8rem; color: var(--color-text-secondary);">Enrolled: ${s.enrollment_date}</div>` : ''}
+            ${s.research_topic ? `<div style="font-size: 0.85rem; color: var(--color-text-secondary); margin-bottom: 8px;"><strong>Research:</strong> ${escHtml(s.research_topic)}</div>` : ''}
+            ${s.enrollment_date ? `<div style="font-size: 0.8rem; color: var(--color-text-secondary);">Enrolled: ${escHtml(s.enrollment_date)}</div>` : ''}
+            ${isPI ? `<div style="margin-top: 14px;">
+              <button class="dash-btn-outline dash-btn-sm" onclick="window.dashApp.showResetPasswordModal(${s.id}, ${jsArg(s.name)})">Reset password</button>
+            </div>` : ''}
           </div>
         `).join('')}
       </div>
@@ -1742,6 +1757,71 @@
       if (result.error) return alert(result.error);
       closeModal();
       refreshConsumables();
+    },
+
+    // ── PI: reset a scholar's password ──
+    // Hands out a one-time temporary password; the API sets must_change_password,
+    // so the scholar is forced to choose their own at next login.
+    showResetPasswordModal(userId, name) {
+      showModal(`Reset password - ${escHtml(name)}`, `
+        <p style="font-size: 0.85rem; color: var(--color-text-secondary); margin-bottom: 16px;">
+          This replaces ${escHtml(name)}'s password with a temporary one. They must set their own
+          password the next time they log in, and the temporary one stops working then.
+        </p>
+        <div class="dash-form-group">
+          <label class="dash-form-label">Temporary password *</label>
+          <div style="display: flex; gap: 8px;">
+            <input class="dash-input" id="resetPwValue" minlength="8" value="${escHtml(makeTempPassword())}" style="flex: 1; font-family: ui-monospace, monospace;">
+            <button class="dash-btn-outline dash-btn-sm" onclick="document.getElementById('resetPwValue').value = window.dashApp.makeTempPassword()">New</button>
+          </div>
+          <p style="font-size: 0.75rem; color: var(--color-text-secondary); margin-top: 6px;">
+            At least 8 characters. Edit it if you prefer something easier to read out.
+          </p>
+        </div>
+        <div id="resetPwResult"></div>
+      `, `<button class="dash-btn-outline" onclick="window.dashApp.closeModal()">Cancel</button>
+         <button class="dash-btn" id="resetPwConfirm" onclick="window.dashApp.resetUserPassword(${userId}, ${jsArg(name)})">Reset password</button>`);
+    },
+
+    makeTempPassword,
+
+    async resetUserPassword(userId, name) {
+      const input = document.getElementById('resetPwValue');
+      const newPassword = input.value.trim();
+      if (newPassword.length < 8) return alert('Password must be at least 8 characters.');
+
+      const result = await api('/auth/reset-password', {
+        method: 'POST',
+        body: JSON.stringify({ userId, newPassword })
+      });
+      if (result.error) return alert(result.error);
+
+      // Keep the modal open: the password is shown only once, so it must be read or copied now.
+      input.disabled = true;
+      const confirmBtn = document.getElementById('resetPwConfirm');
+      if (confirmBtn) confirmBtn.remove();
+      document.getElementById('resetPwResult').innerHTML = `
+        <div style="background: rgba(43,168,80,0.08); border: 1px solid rgba(43,168,80,0.35); border-radius: 8px; padding: 16px;">
+          <div style="font-weight: 600; margin-bottom: 10px;">Password reset for ${escHtml(name)}</div>
+          <div style="font-size: 0.85rem; color: var(--color-text-secondary); margin-bottom: 10px;">
+            Give them this temporary password in person. It is not shown again.
+          </div>
+          <div style="display: flex; gap: 8px; align-items: center;">
+            <code style="flex: 1; background: white; border: var(--border-light); border-radius: 6px; padding: 12px; font-size: 1rem; letter-spacing: 0.04em; word-break: break-all;">${escHtml(newPassword)}</code>
+            <button class="dash-btn-outline dash-btn-sm" onclick="window.dashApp.copyText(${jsArg(newPassword)}, this)">Copy</button>
+          </div>
+        </div>`;
+    },
+
+    async copyText(text, btn) {
+      try {
+        await navigator.clipboard.writeText(text);
+        btn.textContent = 'Copied';
+        setTimeout(() => { btn.textContent = 'Copy'; }, 1500);
+      } catch (e) {
+        // Clipboard needs a secure context and permission; selecting the text still works.
+        alert('Could not copy automatically - select the password and copy it manually.');
+      }
     },
 
     // Rename a box. `archiveScope` is null when renaming from the main list;

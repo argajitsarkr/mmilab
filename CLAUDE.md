@@ -118,7 +118,14 @@ All functions called from inline `onclick` handlers **must** be exposed on `wind
 - All users seeded with `MMI@Tripura2026#` (migration key `pw_reset_v3`)
 - `must_change_password` flag forces unclosable modal on dashboard load
 - `force-change-password` endpoint clears the flag after setting new password
-- PI can reset any user's password via `reset-password` endpoint
+- PI can reset any user's password from the **Scholars page**: each card has a **Reset password**
+  button (`showResetPasswordModal` -> `resetUserPassword`, posting to `/auth/reset-password`).
+  It offers a generated temporary password, then shows it once for reading out; the API sets
+  `must_change_password`, so the scholar must choose their own at next login.
+  The button is gated three ways: `isPI` in the card markup, `loadPage` refusing to render the
+  page for non-PI, and `piOnly` on the endpoint.
+- `isPI` (top of `js/dashboard-app.js`) is the flag for PI-only controls; `.dash-btn-sm` is the
+  shared small-button class (44px tall on touch)
 
 ### Team page (team.html)
 - Cards use `<div class="scholar-card scholar-card-link" onclick="...">` NOT `<a>` tags
