@@ -16,17 +16,25 @@ function istNow() {
   return d.toISOString().replace('T', ' ').replace('Z', '');
 }
 
-// Argajit's user ID (looked up on first request and cached)
-let argajitId = null;
-function getArgajitId(db) {
-  if (argajitId !== null) return argajitId;
-  const row = db.prepare("SELECT id FROM users WHERE email = 'argajit05@gmail.com'").get();
-  argajitId = row ? row.id : -1;
-  return argajitId;
+// Scholars granted box-management rights, in addition to the PI.
+// TODO: replace with a can_manage_consumables flag on users (CLAUDE.md backlog #4).
+const BOX_MANAGER_EMAILS = [
+  'argajit05@gmail.com',
+  'iammou2001@gmail.com'
+];
+
+// Their user IDs, looked up on first request and cached.
+let boxManagerIds = null;
+function getBoxManagerIds(db) {
+  if (boxManagerIds !== null) return boxManagerIds;
+  const placeholders = BOX_MANAGER_EMAILS.map(() => '?').join(',');
+  const rows = db.prepare(`SELECT id FROM users WHERE email IN (${placeholders})`).all(...BOX_MANAGER_EMAILS);
+  boxManagerIds = new Set(rows.map(r => r.id));
+  return boxManagerIds;
 }
 
 function canManageBoxes(user, db) {
-  return user.role === 'pi' || user.id === getArgajitId(db);
+  return user.role === 'pi' || getBoxManagerIds(db).has(user.id);
 }
 
 // ── GET /api/consumables - List all boxes with FIFO ordering ──

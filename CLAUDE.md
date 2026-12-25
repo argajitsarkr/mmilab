@@ -163,8 +163,11 @@ Untracked usage deliberately does *not* appear in per-user stats - nobody owns i
 recording both old and new label, so historical entries stay traceable.
 
 **Permissions**: `canManageBoxes()` in `api/routes/consumables.js` grants box management to the PI
-or the hardcoded email `argajit05@gmail.com` (mirrored frontend-side as `isBoxManager`).
-Replacing this with a `can_manage_consumables` flag on `users` is a known TODO.
+or to any scholar whose email is in the `BOX_MANAGER_EMAILS` list at the top of that file - currently
+`argajit05@gmail.com` and `iammou2001@gmail.com` (Moumita Debnath). The list is **mirrored** in
+`js/dashboard-app.js` as `BOX_MANAGER_EMAILS` / `isBoxManager`; change both together or the UI and the
+API disagree. IDs are cached per API process, so a new email takes effect on the next restart (a deploy).
+Replacing this list with a `can_manage_consumables` flag on `users` is still a known TODO (backlog #4).
 Withdraw, correction, and recount are open to every authenticated user.
 
 **Escaping**: this section uses `escHtml()` for text and `jsArg()` for values embedded in
@@ -248,7 +251,8 @@ nginx forwards Cloudflare's `X-Forwarded-Proto` (via a `map`), so API-built link
    `?status=empty` filter to the API once there are a few hundred boxes.
 
 ### Local dev note
-The laptop has **no Node runtime and no local Docker daemon**, so API routes and migrations cannot
+The laptop now HAS Node (v24) but **no local Docker daemon**, so `node --check` and logic tests with a
+stubbed db do run here; full API routes and migrations still cannot
 be executed here - they are verified by reading, plus browser-based syntax/logic checks, and get
 their first real run on the server. Watch `docker logs mmilab-api` after deploy for `MIGRATION DONE`
 lines. `.claude/launch.json` points at a Python path that does not exist on this machine.

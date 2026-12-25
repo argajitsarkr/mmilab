@@ -701,7 +701,9 @@
   let consumableUnits = {};       // name -> unit
   let consBoxCache = [];          // last fetched boxes, so modals need no extra round trip
   let consSearchTerm = '';
-  const isBoxManager = user.role === 'pi' || user.email === 'argajit05@gmail.com';
+  // Mirrors BOX_MANAGER_EMAILS in api/routes/consumables.js - keep both in step.
+  const BOX_MANAGER_EMAILS = ['argajit05@gmail.com', 'iammou2001@gmail.com'];
+  const isBoxManager = user.role === 'pi' || BOX_MANAGER_EMAILS.includes(user.email);
 
   // Stock below this level (summed across all non-empty boxes) gets a "running low" flag
   const CONS_LOW_STOCK = 20;
